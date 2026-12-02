@@ -29,7 +29,7 @@ Changelog = "https://github.com/yeab7505/tenasig/blob/main/CHANGELOG.md"
 Validation = "https://github.com/yeab7505/tenasig/blob/main/VALIDATION.md"
 
 [project.optional-dependencies]
-dev = ["pytest>=7", "ruff>=0.4"]
+dev = ["pytest>=7", "ruff>=0.4", "pandas>=1.3"]
 validation = ["wfdb>=4.1", "matplotlib>=3.5"]
 
 [tool.setuptools.packages.find]
