@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import numpy as np
 
-__all__ = ["rr_intervals", "heart_rate", "hrv_time"]
+__all__ = ["rr_intervals", "heart_rate", "hrv_time", "hrv_summary"]
+
 
 
 def rr_intervals(r_peaks, fs: float) -> np.ndarray:
@@ -56,3 +57,28 @@ def hrv_time(rr_ms) -> dict:
         "rmssd": float(np.sqrt(np.mean(diff**2))),
         "pnn50": float(100.0 * np.mean(np.abs(diff) > 50.0)),
     }
+
+def hrv_summary(peaks, fs):
+    """Time-domain HRV metrics as a one-row pandas DataFrame.
+
+    Same metrics as hrv_time(), with units in the column names.
+    Requires pandas (optional dependency).
+    """
+    try:
+        import pandas as pd
+    except ImportError as exc:
+        raise ImportError(
+            "hrv_summary() needs pandas. Install it with: pip install pandas"
+        ) from exc
+
+    metrics = hrv_time(rr_intervals(peaks, fs))
+    df = pd.DataFrame(metrics, index=[0])
+    df = df.rename(columns={
+        "mean_rr": "mean_rr_ms",
+        "mean_hr": "mean_hr_bpm",
+        "sdnn": "sdnn_ms",
+        "rmssd": "rmssd_ms",
+        "pnn50": "pnn50_pct",
+    })
+    return df
+

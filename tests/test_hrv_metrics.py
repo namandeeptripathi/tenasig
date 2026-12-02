@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from tenasig import heart_rate, hrv_time, match_beats, rr_intervals
+from tenasig import heart_rate, hrv_summary, hrv_time, match_beats, rr_intervals
 
 
 def test_hrv_time_hand_computed():
@@ -65,3 +65,17 @@ def test_match_beats_one_to_one():
 def test_match_beats_empty():
     m = match_beats([], [10, 20], 100.0)
     assert (m["tp"], m["fn"], m["f1"]) == (0, 2, 0.0)
+
+
+def test_hrv_summary_known_values():
+    pd = pytest.importorskip("pandas")
+    peaks = np.array([0, 800, 1660, 2460, 3320])   # beat positions in samples
+    df = hrv_summary(peaks, 1000)
+
+    assert isinstance(df, pd.DataFrame)
+    assert df.shape == (1, 5)
+    assert df["mean_rr_ms"].iloc[0] == pytest.approx(830.0)
+    assert df["mean_hr_bpm"].iloc[0] == pytest.approx(60000 / 830)
+    assert df["sdnn_ms"].iloc[0] == pytest.approx(34.641, abs=1e-3)
+    assert df["rmssd_ms"].iloc[0] == pytest.approx(60.0)
+    assert df["pnn50_pct"].iloc[0] == pytest.approx(100.0)
