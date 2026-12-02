@@ -70,8 +70,37 @@ def test_clean_ecg_keeps_r_peaks_in_place():
     [
         (np.zeros(int(1.0 * 360)), 360.0),  # under 2 s
         (np.zeros(1000), 50.0),  # fs too low
+        (np.zeros(300), 99.0),  # just below 100 Hz limit
     ],
 )
 def test_detector_bad_inputs(x, fs):
     with pytest.raises(ValueError):
         detect_r_peaks(x, fs)
+
+
+@pytest.mark.parametrize("fs", [100.0, 250.0, 360.0])
+def test_detect_r_peaks_exactly_two_seconds(fs):
+    ecg, ref = synthetic_ecg(duration=2.0, fs=fs, heart_rate=60.0, seed=1)
+    assert ecg.size == int(2 * fs)
+    det = detect_r_peaks(ecg, fs)
+    assert det.size > 0
+    m = match_beats(det, ref, fs, tolerance=0.05)
+    assert m["fn"] == 0 and m["fp"] == 0
+
+
+@pytest.mark.parametrize("fs", [100.0, 250.0, 360.0])
+def test_detect_r_peaks_one_sample_short_of_two_seconds_raises(fs):
+    ecg, _ = synthetic_ecg(duration=2.0, fs=fs, heart_rate=60.0, seed=1)
+    with pytest.raises(ValueError):
+        detect_r_peaks(ecg[:-1], fs)
+
+
+@pytest.mark.parametrize("duration", [2.0, 3.0])
+@pytest.mark.parametrize("hr", [40.0, 180.0])
+def test_detect_r_peaks_short_signals_at_extreme_heart_rates(duration, hr):
+    fs = 250.0
+    ecg, ref = synthetic_ecg(duration=duration, fs=fs, heart_rate=hr, seed=2)
+    det = detect_r_peaks(ecg, fs)
+    assert np.all((det > 0) & (det < ecg.size - 1))
+    m = match_beats(det, ref, fs, tolerance=0.05)
+    assert m["fn"] == 0 and m["fp"] == 0
