@@ -9,7 +9,7 @@ from .hrv import heart_rate, hrv_summary, hrv_time, rr_intervals
 from .metrics import match_beats
 from .synth import synthetic_ecg
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "bandpass",

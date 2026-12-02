@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
+Thanks to the two first-time contributors in this release:
+[@Phantom6Paradise7](https://github.com/Phantom6Paradise7) (#14) and
+[@SamirLakhe](https://github.com/SamirLakhe) (#19).
+
+- **New: `hrv_summary(peaks, fs)`** returns the time-domain HRV metrics as a one-row
+  `pandas.DataFrame` with the units in the column names (`mean_rr_ms`, `mean_hr_bpm`,
+  `sdnn_ms`, `rmssd_ms`, `pnn50_pct`). pandas stays optional: without it the function
+  raises an `ImportError` with the install command (issue #8, #19 by @SamirLakhe).
 - **False beats at the end of the recording** (issue #1, the most common PTB-XL
   failure type in v0.4.0). Forward-backward filtering pads each end of the signal
   with an odd reflection, which turned a ramp or step in the last samples into a
@@ -23,6 +31,9 @@
   More noise and P waves are taken for beats on low-amplitude leads.
 - New regression fixtures: PTB-XL 00290, 00373, 01077; MIT-BIH 228 (first 180 s,
   lead MLII).
+- Tests for the input limits of `detect_r_peaks`: 99 Hz, exactly 2 s against one
+  sample short at 100/250/360 Hz, and 2-3 s signals at 40 and 180 bpm (issue #6,
+  #14 by @Phantom6Paradise7).
 
 ## 0.4.0
 
