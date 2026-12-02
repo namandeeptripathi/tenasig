@@ -16,6 +16,11 @@ are stated next to the numbers. tenasig is not a medical device.
 
 "main (unreleased)" adds the end-of-record fix for issue #1 (see below and CHANGELOG.md).
 
+The MIT-BIH numbers are against the database's reference beat annotations. The PTB-XL
+numbers are not: PTB-XL has no beat annotations, so its "consensus beats" are the beats
+that at least 7 of 12 leads agree on **in tenasig's own detections**. They measure
+agreement between leads, not accuracy.
+
 ## MIT-BIH Arrhythmia Database, all 44 non-paced records
 
 Data: MIT-BIH Arrhythmia Database (Moody & Mark 2001, PhysioNet), 48 half-hour
@@ -157,6 +162,12 @@ compared with each other. Settings: `detect_r_peaks(x, 100, mains_freq=50)`.
 have a detection within 150 ms of it. Each lead is scored against those consensus
 beats (sensitivity, PPV). How far apart the leads place the same beat is reported
 separately, as the timing spread.
+
+**The consensus is built from tenasig's own detections** on the 12 leads of the
+record, not from reference annotations (PTB-XL has none at beat level). The PTB-XL
+sensitivity and PPV below therefore measure how well each lead agrees with the
+detector's majority, not accuracy against a cardiologist. Accuracy against reference
+annotations is the MIT-BIH section above.
 
 **Count metric (old, kept for comparison).** A lead agrees if it finds the majority
 beat count and each beat is within 50 ms of the median across agreeing leads. It
