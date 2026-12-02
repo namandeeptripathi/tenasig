@@ -10,7 +10,19 @@
   PTB-XL records where every lead matches: 61.26% → 63.36%; FP 29,772 → 28,353,
   FN 19,123 → 19,189. MIT-BIH: 2 more false beats, both in the last 0.2 s of a
   record. A large step in the raw data itself is still taken for a beat.
-- New regression fixtures: PTB-XL 00290, 00373.
+- **Lockout: one very large beat hides the beats after it** (issue #2, part of; MIT-BIH
+  228 found only 56% of its beats). A large beat lifted the signal-peak estimate of the
+  adaptive threshold, and it only learns from detected beats, so it never came down.
+  The threshold loop now has the Pan & Tompkins (1985) search-back: if no beat is found
+  for 1.66 RR averages, the largest candidate in that interval above half the threshold
+  is a beat. The RR average is clamped to 0.6-1.5 s, so extra detections (P waves,
+  noise) cannot shorten it. MIT-BIH: gross Se 98.59% → 99.67%, PPV 99.60% → 99.54%
+  (FN 1,423 → 336, FP 400 → 465; 228: 56.06% → 99.85%; the extra false beats are in
+  the ventricular flutter episodes of 207). PTB-XL: records where every lead matches
+  63.36% → 63.63%, FN 19,189 → 15,403, FP 28,353 → 30,189, lockout leads 912 → 635.
+  More noise and P waves are taken for beats on low-amplitude leads.
+- New regression fixtures: PTB-XL 00290, 00373, 01077; MIT-BIH 228 (first 180 s,
+  lead MLII).
 
 ## 0.4.0
 

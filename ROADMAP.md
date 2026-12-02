@@ -10,7 +10,7 @@ Each item below can become a GitHub issue. Items marked **good first issue** nee
 - [x] T-wave rejection: Pan-Tompkins slope test plus a width test for low sampling rates (v0.2)
 - [x] Handle **inverted leads**: `polarity="auto"` (v0.2)
 - [x] Run the detector over all 21,799 PTB-XL records and report cross-lead agreement (v0.3)
-- [ ] **Giant-beat lockout:** one very large PVC lifts the threshold and the beats after it are missed (MIT-BIH 228: Se 56%; PTB-XL 00858 V3: 1 of 24 beats). Try Hamilton & Tompkins (1986) median peak levels with a proper learning period (a first attempt cost the first beat of many PTB-XL records)
+- [ ] **Giant-beat lockout:** one very large PVC lifts the threshold and the beats after it are missed. Pan & Tompkins search-back in the threshold loop fixed MIT-BIH 228 (Se 56% → 99.9%) and cut PTB-XL lockout leads 912 → 635; still open when the normal beats are far below half the threshold (PTB-XL 00858 V3: 5 of 24 beats, 01426 V4: 3 of 14)
 - [ ] **Low-amplitude leads:** T waves and noise counted on leads with a 0.1–0.2 mV QRS (often III, aVL)
 - [x] Vote-consensus metric for PTB-XL (v0.4)
 - [x] PVCs removed as T waves, and marked beside the complex (PTB-XL 12305, v0.4)

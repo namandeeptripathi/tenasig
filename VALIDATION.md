@@ -7,14 +7,15 @@ are stated next to the numbers. tenasig is not a medical device.
 
 | Dataset | Measure | v0.2.1 | v0.3.0 | v0.4.0 | main (unreleased) |
 |---|---|---|---|---|---|
-| MIT-BIH Arrhythmia, 44 records, lead MLII | Gross sensitivity | 96.95% | 98.03% | 98.59% | 98.59% |
-| | Gross PPV | 99.68% | 99.57% | 99.60% | 99.60% |
-| | PVC (V) beats marked > 50 ms from the annotation | not run | 10.08% | 2.43% | 2.43% |
-| PTB-XL, all 21,799 records (100 Hz), vote metric | Records where every lead matches the consensus beats | not run | 60.73% | 61.26% | 63.36% |
-| | Gross Se / PPV over all leads | not run | 99.36% / 99.09% | 99.41% / 99.08% | 99.40% / 99.12% |
-| PTB-XL, old count metric | Records where all 12 leads agree | 51.77% | 55.91% | 56.71% | 58.68% |
+| MIT-BIH Arrhythmia, 44 records, lead MLII | Gross sensitivity | 96.95% | 98.03% | 98.59% | 99.67% |
+| | Gross PPV | 99.68% | 99.57% | 99.60% | 99.54% |
+| | PVC (V) beats marked > 50 ms from the annotation | not run | 10.08% | 2.43% | 2.66% |
+| PTB-XL, all 21,799 records (100 Hz), vote metric | Records where every lead matches the consensus beats | not run | 60.73% | 61.26% | 63.63% |
+| | Gross Se / PPV over all leads | not run | 99.36% / 99.09% | 99.41% / 99.08% | 99.52% / 99.07% |
+| PTB-XL, old count metric | Records where all 12 leads agree | 51.77% | 55.91% | 56.71% | 58.80% |
 
-"main (unreleased)" adds the end-of-record fix for issue #1 (see below and CHANGELOG.md).
+"main (unreleased)" adds the end-of-record fix for issue #1 and the search-back in the
+threshold loop against the lockout (issue #2), see below and CHANGELOG.md.
 
 The MIT-BIH numbers are against the database's reference beat annotations. The PTB-XL
 numbers are not: PTB-XL has no beat annotations, so its "consensus beats" are the beats
@@ -29,20 +30,23 @@ Lead MLII (selected by name; it is channel 0 in every record except 114).
 Settings: `detect_r_peaks(x, 360, mains_freq=60)`, matching window 150 ms, all
 beat annotations (`NLRBAaJSVrFejnE/fQ?`) used as reference.
 
-Gross over 100,733 annotated beats: **Se 98.59%, PPV 99.60%** (TP 99,310,
-FP 398, FN 1,423). v0.3.0: Se 98.03%, PPV 99.57% (FN 1,980, FP 428).
-v0.2.1: Se 96.95%, PPV 99.68%.
+Gross over 100,733 annotated beats, main: **Se 99.67%, PPV 99.54%** (TP 100,397,
+FP 465, FN 336). v0.4.0: Se 98.59%, PPV 99.60% (FN 1,423, FP 398). v0.3.0: Se 98.03%,
+PPV 99.57% (FN 1,980, FP 428). v0.2.1: Se 96.95%, PPV 99.68%.
+
+The TP, FP, FN, Se and PPV columns are main; see "Since v0.4.0: lockout" below for
+the records that changed.
 
 | Record | Beats | TP | FP | FN | Se | PPV | Se (v0.3.0) | PPV (v0.3.0) |
 |---|---|---|---|---|---|---|---|---|
 | 100 | 2273 | 2273 | 0 | 0 | 100.00% | 100.00% | 100.00% | 100.00% |
 | 101 | 1865 | 1864 | 4 | 1 | 99.95% | 99.79% | 99.89% | 99.73% |
 | 103 | 2084 | 2082 | 0 | 2 | 99.90% | 100.00% | 99.90% | 100.00% |
-| 105 | 2572 | 2559 | 34 | 13 | 99.49% | 98.69% | 99.53% | 98.77% |
-| 106 | 2027 | 1981 | 1 | 46 | 97.73% | 99.95% | 92.80% | 99.95% |
-| 108 | 1763 | 1750 | 144 | 13 | 99.26% | 92.40% | 95.92% | 90.82% |
+| 105 | 2572 | 2561 | 35 | 11 | 99.57% | 98.65% | 99.53% | 98.77% |
+| 106 | 2027 | 1986 | 1 | 41 | 97.98% | 99.95% | 92.80% | 99.95% |
+| 108 | 1763 | 1751 | 144 | 12 | 99.32% | 92.40% | 95.92% | 90.82% |
 | 109 | 2532 | 2532 | 0 | 0 | 100.00% | 100.00% | 100.00% | 100.00% |
-| 111 | 2124 | 2121 | 0 | 3 | 99.86% | 100.00% | 99.86% | 100.00% |
+| 111 | 2124 | 2123 | 0 | 1 | 99.95% | 100.00% | 99.86% | 100.00% |
 | 112 | 2539 | 2539 | 0 | 0 | 100.00% | 100.00% | 100.00% | 100.00% |
 | 113 | 1795 | 1795 | 0 | 0 | 100.00% | 100.00% | 100.00% | 100.00% |
 | 114 | 1879 | 1878 | 0 | 1 | 99.95% | 100.00% | 99.95% | 100.00% |
@@ -54,31 +58,31 @@ v0.2.1: Se 96.95%, PPV 99.68%.
 | 121 | 1863 | 1862 | 0 | 1 | 99.95% | 100.00% | 99.95% | 100.00% |
 | 122 | 2476 | 2476 | 0 | 0 | 100.00% | 100.00% | 100.00% | 100.00% |
 | 123 | 1518 | 1515 | 0 | 3 | 99.80% | 100.00% | 99.80% | 100.00% |
-| 124 | 1619 | 1588 | 0 | 31 | 98.09% | 100.00% | 98.09% | 100.00% |
-| 200 | 2601 | 2596 | 3 | 5 | 99.81% | 99.88% | 99.77% | 99.88% |
-| 201 | 1963 | 1901 | 0 | 62 | 96.84% | 100.00% | 96.84% | 100.00% |
-| 202 | 2136 | 2120 | 0 | 16 | 99.25% | 100.00% | 99.20% | 100.00% |
-| 203 | 2980 | 2907 | 16 | 73 | 97.55% | 99.45% | 97.08% | 99.42% |
+| 124 | 1619 | 1613 | 0 | 6 | 99.63% | 100.00% | 98.09% | 100.00% |
+| 200 | 2601 | 2597 | 2 | 4 | 99.85% | 99.92% | 99.77% | 99.88% |
+| 201 | 1963 | 1908 | 0 | 55 | 97.20% | 100.00% | 96.84% | 100.00% |
+| 202 | 2136 | 2130 | 0 | 6 | 99.72% | 100.00% | 99.20% | 100.00% |
+| 203 | 2980 | 2919 | 17 | 61 | 97.95% | 99.42% | 97.08% | 99.42% |
 | 205 | 2656 | 2646 | 0 | 10 | 99.62% | 100.00% | 99.59% | 100.00% |
-| 207 | 1860 | 1829 | 171 | 31 | 98.33% | 91.45% | 97.20% | 91.27% |
-| 208 | 2955 | 2881 | 3 | 74 | 97.50% | 99.90% | 96.21% | 99.89% |
+| 207 | 1860 | 1852 | 237 | 8 | 99.57% | 88.65% | 97.20% | 91.27% |
+| 208 | 2955 | 2938 | 3 | 17 | 99.42% | 99.90% | 96.21% | 99.89% |
 | 209 | 3005 | 3005 | 0 | 0 | 100.00% | 100.00% | 100.00% | 100.00% |
-| 210 | 2650 | 2616 | 5 | 34 | 98.72% | 99.81% | 98.68% | 99.81% |
+| 210 | 2650 | 2628 | 4 | 22 | 99.17% | 99.85% | 98.68% | 99.81% |
 | 212 | 2748 | 2748 | 0 | 0 | 100.00% | 100.00% | 100.00% | 100.00% |
-| 213 | 3251 | 3247 | 0 | 4 | 99.88% | 100.00% | 99.85% | 100.00% |
-| 214 | 2262 | 2255 | 1 | 7 | 99.69% | 99.96% | 99.56% | 99.96% |
-| 215 | 3363 | 3360 | 0 | 3 | 99.91% | 100.00% | 99.91% | 100.00% |
-| 219 | 2154 | 2152 | 0 | 2 | 99.91% | 100.00% | 99.91% | 100.00% |
+| 213 | 3251 | 3249 | 0 | 2 | 99.94% | 100.00% | 99.85% | 100.00% |
+| 214 | 2262 | 2258 | 1 | 4 | 99.82% | 99.96% | 99.56% | 99.96% |
+| 215 | 3363 | 3361 | 0 | 2 | 99.94% | 100.00% | 99.91% | 100.00% |
+| 219 | 2154 | 2154 | 0 | 0 | 100.00% | 100.00% | 99.91% | 100.00% |
 | 220 | 2048 | 2048 | 0 | 0 | 100.00% | 100.00% | 100.00% | 100.00% |
-| 221 | 2427 | 2411 | 0 | 16 | 99.34% | 100.00% | 86.57% | 100.00% |
-| 222 | 2483 | 2453 | 0 | 30 | 98.79% | 100.00% | 98.79% | 100.00% |
-| 223 | 2605 | 2594 | 0 | 11 | 99.58% | 100.00% | 99.42% | 100.00% |
-| 228 | 2053 | 1151 | 6 | 902 | 56.06% | 99.48% | 56.06% | 99.48% |
+| 221 | 2427 | 2418 | 0 | 9 | 99.63% | 100.00% | 86.57% | 100.00% |
+| 222 | 2483 | 2465 | 0 | 18 | 99.28% | 100.00% | 98.79% | 100.00% |
+| 223 | 2605 | 2595 | 0 | 10 | 99.62% | 100.00% | 99.42% | 100.00% |
+| 228 | 2053 | 2050 | 7 | 3 | 99.85% | 99.66% | 56.06% | 99.48% |
 | 230 | 2256 | 2256 | 0 | 0 | 100.00% | 100.00% | 100.00% | 100.00% |
 | 231 | 1571 | 1570 | 0 | 1 | 99.94% | 100.00% | 99.94% | 100.00% |
 | 232 | 1780 | 1780 | 7 | 0 | 100.00% | 99.61% | 99.94% | 99.61% |
-| 233 | 3079 | 3075 | 0 | 4 | 99.87% | 100.00% | 99.84% | 100.00% |
-| 234 | 2753 | 2750 | 0 | 3 | 99.89% | 100.00% | 99.89% | 100.00% |
+| 233 | 3079 | 3076 | 0 | 3 | 99.90% | 100.00% | 99.84% | 100.00% |
+| 234 | 2753 | 2752 | 0 | 1 | 99.96% | 100.00% | 99.89% | 100.00% |
 
 **Beat placement** against the annotations (beats matched within 150 ms), by
 annotated beat type:
@@ -87,10 +91,13 @@ annotated beat type:
 |---|---|---|---|---|---|
 | Normal (N) | v0.3.0 | 73,472 | 2.8 ms | 5.6 ms | 0.52% |
 | | v0.4.0 | 73,531 | 2.8 ms | 5.6 ms | 0.18% |
+| | main | 74,435 | 2.8 ms | 5.6 ms | 0.18% |
 | Ventricular (V) | v0.3.0 | 6,100 | 5.6 ms | 83.3 ms | 10.08% |
 | | v0.4.0 | 6,590 | 2.8 ms | 38.9 ms | 2.43% |
+| | main | 6,756 | 2.8 ms | 38.9 ms | 2.66% |
 | All other beat types | v0.3.0 | 19,181 | 2.8 ms | 5.6 ms | 0.66% |
 | | v0.4.0 | 19,189 | 2.8 ms | 5.6 ms | 0.10% |
+| | main | 19,206 | 2.8 ms | 5.6 ms | 0.11% |
 
 (`validate_mitbih.py` prints this table. Errors are to the nearest detection; at
 360 Hz one sample is 2.8 ms.)
@@ -102,15 +109,14 @@ normal beats is marked on its own dominant deflection. 221 (Se 86.6% → 99.3%) 
 might guess; 108 gained from the second (FN 72 → 13).
 
 Where it still fails:
-- **228 (Se 56%)**: frequent large PVCs. A very large ectopic beat lifts the
-  running signal level and the normal beats after it fall under the threshold
-  (the "lockout", also seen on PTB-XL). In an experiment on v0.3.0, Hamilton &
-  Tompkins (1986) median peak levels raised 228 to 95.6% but cost the first beat
-  of many PTB-XL records, so they are not in (see ROADMAP.md).
-- **201 (Se 96.8%)**, **208 (97.5%)**, **203 (97.6%)**: not investigated yet.
-- **207 (PPV 91%)** and **108 (PPV 92%)**: false beats. 207 contains a
-  ventricular flutter episode; the v0.3.0 search-back added 88 of its false
-  beats. 108 is known for large P waves and noise; not investigated yet.
+- **228** was the worst record in v0.4.0 (Se 56%, the "lockout"); it is now 99.85%
+  (see "Since v0.4.0: lockout" below).
+- **201 (Se 97.2%)**, **203 (98.0%)**: not investigated yet.
+- **207 (PPV 89%)** and **108 (PPV 92%)**: false beats. 207 contains ventricular
+  flutter episodes (233 of its 237 false beats are inside them; flutter waves are
+  not beat annotations); the v0.3.0 search-back added 88 of its false beats and the
+  lockout search-back 65 more. 108 is known for large P waves and noise; not
+  investigated yet.
 
 Reproduce (MIT-BIH is downloaded from PhysioNet, or pass a local folder):
 
@@ -191,7 +197,7 @@ and only from its end: forward-backward filtering pads with an odd reflection, w
 turns a ramp or step in the last samples into a QRS-like transient. The detector now
 extends the end of the signal by 1 s of its last value before that band-pass.
 
-| Measure (all 21,799 records, vote metric) | v0.4.0 | main |
+| Measure (all 21,799 records, vote metric) | v0.4.0 | with the #1 fix |
 |---|---|---|
 | Records where every lead matches | 13,353 (61.26%) | 13,812 (63.36%) |
 | Records where all but at most one lead match | 18,058 (82.84%) | 18,377 (84.30%) |
@@ -212,6 +218,79 @@ of the recording; nothing else changed.
 Not fixed: when the raw data itself has a large step in its last samples (e.g. 05710
 V1, 16154 I, 10399 III), the step still looks like a QRS. Edge remains the most common
 failure type.
+
+### Since v0.4.0: lockout (issue #2)
+
+On MIT-BIH 228 the PVCs have about 7 times the integrator (MWI) energy of the normal
+beats. The signal-peak estimate SPKI settled at PVC level, the threshold sat at about
+twice the normal beats, and since SPKI only learns from detected beats it never came
+down: 902 of 2,053 beats missed. The whole-record search-back could not help, because
+with half the beats missing the median RR doubles and no gap looks long. The detector
+now has the Pan & Tompkins (1985) search-back in the threshold loop: if no beat is found
+for 1.66 RR averages, the largest candidate in that interval above half the threshold is
+a beat, and it moves SPKI with weight 0.25. The RR average (median of the last 8 RR
+intervals) is clamped to 0.6-1.5 s, and only the interval up to 1.66 RR averages after
+the last beat is searched; without these two limits, P waves and noise on low-amplitude
+PTB-XL leads shortened the RR average and the search-back filled every RR interval with
+them (records 1-2,000: 589 more false beats, 199 fewer misses).
+
+Variants tried on MIT-BIH (44 records) and PTB-XL records 1-2,000 (errors = FP + FN):
+
+| Variant | MIT-BIH errors | 228 FN | PTB-XL 1-2,000 errors |
+|---|---|---|---|
+| before (v0.4.0 + #1 fix) | 1,823 | 902 | 3,995 |
+| cap SPKI input at 1.5-3 times the median of the last 8 beats (228 only) | | 826-858 | |
+| search-back, whole gap to the next candidate | 920 | 2 | 4,385 |
+| ... plus SPKI cap at 2 times | 924 | 1 | 4,518 |
+| search-back, 1.66 RR window only | 798 | 3 | 4,314 |
+| ... plus RR clamped to 0.6-1.5 s (**shipped**) | **801** | **3** | **3,824** |
+| ... plus candidate width at most 2.5 times the recent beats | 862 | 5 | 3,786 |
+| ... plus width at most 1.8 times | 919 | 5 | 3,780 |
+| ... plus slope and width (QRS-like) test | 925 | 5 | 3,818 |
+
+Capping SPKI does not help: the lockout is a steady state at PVC level, not one
+outlier. The width tests remove noise picks on PTB-XL but also real PVCs on MIT-BIH
+(208: 17 → 71 missed), and the two cannot be told apart by slope, width or amplitude.
+
+MIT-BIH, 44 records, lead MLII:
+
+| Measure | before | main |
+|---|---|---|
+| Gross Se | 98.59% | 99.67% |
+| Gross PPV | 99.60% | 99.54% |
+| Missed beats (FN) | 1,423 | 336 |
+| False beats (FP) | 400 | 465 |
+| 228 | Se 56.06%, FN 902, FP 6 | Se 99.85%, FN 3, FP 7 |
+
+22 records miss fewer beats (e.g. 208 FN 74 → 17, 124 31 → 6, 201 62 → 55, 203 73 → 61)
+and none misses more. False beats: 207 172 → 237 (all but 4 of its false beats are in
+its ventricular flutter episodes), 203 16 → 17, 228 6 → 7; 200 and 210 one fewer.
+
+PTB-XL, all 21,799 records, vote metric:
+
+| Measure | before | main |
+|---|---|---|
+| Records where every lead matches | 13,812 (63.36%) | 13,870 (63.63%) |
+| Records where all but at most one lead match | 18,377 (84.30%) | 18,483 (84.79%) |
+| Leads matching (of 261,588) | 245,857 (93.99%) | 246,306 (94.16%) |
+| Missed beats (FN) | 19,189 | 15,403 |
+| Extra detections (FP) | 28,353 | 30,189 |
+| Leads of type "lockout" | 912 (in 580 records) | 635 (in 446 records) |
+| Leads of type "missed beat" | 1,547 | 1,260 |
+| Records where all leads agree, old count metric | 12,792 (58.68%) | 12,818 (58.80%) |
+
+What got worse: 1,836 more false beats; 974 leads have more errors (801 of them of type
+"low amplitude": the search-back takes noise or a P wave on a lead whose QRS is about
+noise size), against 1,481 leads with fewer. By rhythm, records where every lead
+matches drop for SBRAD (63.89% → 62.48%), BIGU (28.05% → 26.83%) and AFIB (47.42% →
+47.36%) and rise for the others (e.g. STACH 54.84% → 56.54%, SARRH 58.55% → 59.97%).
+Landmark-only records 1,020 → 1,052. MIT-BIH: PVC beats marked more than 50 ms off
+2.43% → 2.66%, while 166 more PVCs are matched (6,590 → 6,756).
+
+Not fixed: when the normal beats sit far below half the threshold, the search-back
+cannot reach them (00858 V3: 5 of 24 beats, was 1; 01426 V4: still 3 of 14, its normal
+beats are at about 0.1 times the threshold set by a few huge ones). 635 leads are still
+of type "lockout", so issue #2 stays open.
 
 ### Vote metric, v0.3.0 → v0.4.0
 
@@ -290,7 +369,8 @@ What the types look like (from plots of randomly drawn leads, v0.3.0):
 - **missed beat**: mostly PVCs (e.g. 12808 V6, 18879 V6, 12888 V3, 11626 V4);
   v0.4.0 cut this type from 2,036 to 1,547 leads.
 - **lockout**: one very large beat or artefact and the lead loses most of its
-  beats (open, see ROADMAP.md).
+  beats. The search-back in the threshold loop cut it from 912 to 635 leads (see
+  "Since v0.4.0: lockout"); the rest is open (issue #2).
 
 **Landmark only**: records that pass the vote metric (every lead finds every beat)
 but fail the old one (some leads mark a point of the beat more than 50 ms from the
