@@ -55,7 +55,7 @@ More in [`examples/`](https://github.com/yeab7505/tenasig/tree/main/examples).
 |---|---|---|
 | `filters` | `bandpass`, `highpass`, `lowpass`, `notch`, `remove_baseline` | Zero-phase Butterworth / IIR notch |
 | `ecg` | `clean_ecg`, `detect_r_peaks` | Pan & Tompkins (1985), with T-wave rejection and automatic lead polarity |
-| `hrv` | `rr_intervals`, `heart_rate`, `hrv_time` | Task Force ESC/NASPE (1996) |
+| `hrv` | `rr_intervals`, `heart_rate`, `hrv_time`, `hrv_summary` | Task Force ESC/NASPE (1996) |
 | `metrics` | `match_beats` | Beat matching (ANSI/AAMI EC57 style, 150 ms window) |
 | `synth` | `synthetic_ecg` | Gaussian-wave beats with known R peaks, for tests |
 
