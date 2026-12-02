@@ -31,3 +31,21 @@ Records added after the full PTB-XL run (v0.2.1, all 21,799 records):
 | 12305 | Two PVCs: the whole-record re-check removed them as T waves in II, V6 and aVR, and with one polarity per lead they were marked on a small bump beside the PVC (fixed in v0.4) |
 | 00290 | Lead V4: false beat at 9.97 s, a QRS-like transient made by the band-pass filter's padding at the end of the recording (issue #1, fixed after v0.4.0) |
 | 00373 | Lead V1: the same, at 9.94 s (issue #1) |
+| 01077 | Lead III: lockout, found 2 of 8 beats. The first beat, 10 times the threshold, lifted the signal-peak estimate; the other beats stayed at 0.3-0.6 times the threshold (issue #2, fixed by the search-back in the threshold loop) |
+
+## MIT-BIH excerpt
+
+`mitdb_228_mlii_180s.npz`: the first 180 s of MIT-BIH Arrhythmia Database record 228,
+lead MLII. Arrays: `signal` (64800 samples, mV, float32), `fs` (360), `beats` (sample
+indices of the reference beat annotations in that stretch) and `symbols` (their beat
+types: 166 `N`, 44 `V`). Converted with `wfdb` from the PhysioNet files; values
+otherwise unchanged.
+
+Source: Moody GB, Mark RG. The impact of the MIT-BIH Arrhythmia Database. IEEE Eng Med
+Biol. 2001;20(3):45-50. PhysioNet, https://doi.org/10.13026/C2F305. Licensed under the
+Open Data Commons Attribution License v1.0.
+
+Why it's here: frequent PVCs with about 7 times the integrator energy of the normal
+beats. In v0.4 they kept the adaptive threshold at PVC level, so the normal beats in
+between were missed (issue #2, "lockout"): 132 of 210 beats in this excerpt, 56% of the
+whole record.

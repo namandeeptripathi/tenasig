@@ -40,6 +40,11 @@ _END_PAD = 1.0  # s of constant extension at the end before the QRS band-pass
 _SB_RR = 1.66  # search a gap longer than this many median RR intervals
 _SB_SLOPE = 0.3  # ... for a candidate with at least this QRS slope ratio
 
+# Search-back during the adaptive threshold (Pan & Tompkins 1985), see step 3:
+_SB_THRESHOLD = 0.5  # accept a candidate above this fraction of the threshold
+_SB_SPKI_WEIGHT = 0.25  # weight of a beat found this way in the signal-peak estimate
+_SB_RR_RANGE = (0.6, 1.5)  # s: the RR average is clamped to this range (100-40 bpm)
+
 
 def clean_ecg(x, fs: float, mains_freq: float | None = 50.0) -> np.ndarray:
     """Remove baseline wander, power-line noise and high-frequency noise.
@@ -94,6 +99,13 @@ def detect_r_peaks(
     QRS slope and over 1.8 times its median width (this catches T waves at the
     start of a recording, before the running estimates have settled).
 
+    Search-back (Pan & Tompkins 1985): if no beat is found for 1.66 RR averages
+    (median of the last 8 RR intervals, clamped to 0.6-1.5 s), the largest
+    candidate in that interval above half the threshold is taken as a beat. This
+    keeps one very large beat from lifting the threshold above all the beats
+    that follow it (the "lockout"). A second search-back over the whole record
+    then judges candidates on QRS slope and width in the cleaned signal.
+
     A beat whose peak would be the first or last sample is not reported: its
     true peak is outside the recording (or it is an edge artifact).
     """
@@ -146,29 +158,76 @@ def detect_r_peaks(
             warnings.simplefilter("ignore", RuntimeWarning)  # scipy PeakPropertyWarning
             return signal.peak_widths(abs_clean, [m], rel_height=0.5)[0][0]
 
+    def is_t_wave(slope, width):
+        slope_ratio = slope / np.median(slopes[-8:])
+        width_ratio = width / max(np.median(widths[-8:]), 1.0)
+        return slope_ratio < _T_SLOPE or (slope_ratio < _T_SLOPE_WIDE and width_ratio > _T_WIDTH)
+
     init = mwi[: int(2 * fs)]
     spki = init.max() / 3.0
     npki = init.mean() / 2.0
     threshold = npki + 0.25 * (spki - npki)
     qrs, slopes, widths = [], [], []
+    rejected = []  # candidates rejected since the last beat
+    rr_lo, rr_hi = (r * fs for r in _SB_RR_RANGE)
     for p in candidates:
+        # 3a. Search-back (Pan & Tompkins 1985). The signal-peak estimate SPKI only
+        #     learns from detected beats, so one very large beat (a PVC or an
+        #     artefact) can lift the threshold above the normal beats that follow,
+        #     and they are never detected to bring it down again (issue #2, MIT-BIH
+        #     228). If no beat was found for 1.66 RR averages, the largest candidate
+        #     in that interval above half the threshold is taken as a beat, and it
+        #     moves SPKI with a larger weight (0.25), as in Pan & Tompkins.
+        #     The RR average is the median of the last 8 RR intervals clamped to
+        #     0.6-1.5 s: extra detections (P or T waves, noise) would otherwise
+        #     shorten it, so a normal RR interval looks like a missed beat and the
+        #     search-back fills it with more of the same. Only the interval up to
+        #     1.66 RR averages after the last beat is searched, not the whole gap to
+        #     the current candidate (otherwise the P wave just before a beat is
+        #     taken), and a candidate that looks like a T wave is skipped. No QRS
+        #     width test: on MIT-BIH the wide candidates rejected that way were PVCs.
+        while qrs and rejected:
+            rr = float(np.median(np.diff(qrs[-9:]))) if len(qrs) > 1 else rr_hi
+            limit = _SB_RR * min(max(rr, rr_lo), rr_hi)
+            if p - qrs[-1] <= limit:
+                break
+            best = None
+            for c in rejected:
+                if (
+                    mwi[c] <= _SB_THRESHOLD * threshold
+                    or c - qrs[-1] < distance
+                    or c - qrs[-1] > limit
+                    or p - c < distance
+                    or (best is not None and mwi[c] <= mwi[best])
+                ):
+                    continue
+                if c - qrs[-1] < t_wave_window and is_t_wave(max_slope(c), wave_width(c)):
+                    continue
+                best = c
+            if best is None:
+                break
+            qrs.append(best)
+            slopes.append(max_slope(best))
+            widths.append(wave_width(best))
+            spki = _SB_SPKI_WEIGHT * mwi[best] + (1 - _SB_SPKI_WEIGHT) * spki
+            threshold = npki + 0.25 * (spki - npki)
+            rejected = [c for c in rejected if c > best]
+
         is_beat = mwi[p] > threshold
         slope = width = None
         if is_beat and qrs and p - qrs[-1] < t_wave_window:
             slope, width = max_slope(p), wave_width(p)
-            slope_ratio = slope / np.median(slopes[-8:])
-            width_ratio = width / max(np.median(widths[-8:]), 1.0)
-            if slope_ratio < _T_SLOPE or (
-                slope_ratio < _T_SLOPE_WIDE and width_ratio > _T_WIDTH
-            ):
+            if is_t_wave(slope, width):
                 is_beat = False  # T wave
         if is_beat:
             qrs.append(p)
             slopes.append(slope if slope is not None else max_slope(p))
             widths.append(width if width is not None else wave_width(p))
             spki = 0.125 * mwi[p] + 0.875 * spki
+            rejected = []
         else:
             npki = 0.125 * mwi[p] + 0.875 * npki
+            rejected.append(int(p))
         threshold = npki + 0.25 * (spki - npki)
 
     if not qrs:

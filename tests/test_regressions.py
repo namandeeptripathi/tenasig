@@ -9,7 +9,7 @@ from tenasig import detect_r_peaks, match_beats, synthetic_ecg
 
 DATA_DIR = Path(__file__).parent / "data"
 PTBXL_IDS = ["00001", "00002", "00003", "00004", "00005", "00006", "00039", "00163",
-             "00290", "00373"]
+             "00290", "00373", "01077"]
 
 
 def load_ptbxl(rid):
@@ -29,6 +29,8 @@ PTBXL_BEATS = {
     "00039": 14, "00163": 10,
     # 00290 (V4) and 00373 (V1): false beat in the last 50 ms (issue #1, v0.4.1)
     "00290": 12, "00373": 11,
+    # 01077 (III): only 2 of 8 beats before the search-back in the threshold loop (issue #2)
+    "01077": 8,
 }
 
 
@@ -236,3 +238,38 @@ def test_ptbxl_no_false_beat_from_band_pass_edge(rid, lead):
     p = detect_r_peaks(sig[:, leads.index(lead)], fs, mains_freq=50)
     assert p.size == PTBXL_BEATS[rid]
     assert p[-1] < sig.shape[0] - 0.3 * fs  # v0.4.0: a beat at 9.94-9.97 s
+
+
+# Issue #2: lockout. One very large beat lifts the signal-peak estimate (SPKI) of the
+# adaptive threshold above the normal beats that follow; SPKI only learns from
+# detected beats, so it never comes down. Fixed by the Pan & Tompkins search-back in
+# the threshold loop (step 3a of detect_r_peaks).
+def test_ptbxl_01077_iii_not_locked_out():
+    sig, fs, leads = load_ptbxl("01077")
+    ref = detect_r_peaks(sig[:, leads.index("II")], fs, mains_freq=50)
+    p = detect_r_peaks(sig[:, leads.index("III")], fs, mains_freq=50)
+    m = match_beats(p, ref, fs, tolerance=0.05)
+    assert ref.size == 8 and m["fp"] == 0 and m["fn"] == 0, m  # v0.4: 2 of 8
+
+
+def test_mitbih_228_pvcs_do_not_lock_out_normal_beats():
+    # MIT-BIH 228, lead MLII, first 180 s: frequent PVCs with about 7 times the
+    # integrator energy of the normal beats. From 22 s on, v0.4 kept the threshold at
+    # PVC level and found 132 of 210 beats (77 of the 78 missed beats are normal).
+    d = np.load(DATA_DIR / "mitdb_228_mlii_180s.npz")
+    x, fs, ref = d["signal"].astype(float), float(d["fs"]), d["beats"]
+    m = match_beats(detect_r_peaks(x, fs, mains_freq=60), ref, fs, tolerance=0.15)
+    assert m["fn"] <= 2 and m["fp"] <= 2, m
+
+
+@pytest.mark.parametrize("fs", [100.0, 250.0, 360.0])
+def test_search_back_recovers_beats_after_giant_beats(fs):
+    ecg, ref = synthetic_ecg(duration=60, fs=fs, heart_rate=70, noise=0.01, seed=3)
+    half = int(0.1 * fs)
+    for r in ref[3::5]:  # every 5th beat 4 times as tall (16 times in the integrator)
+        ecg[max(r - half, 0) : r + half] *= 4.0
+    det = detect_r_peaks(ecg, fs)
+    # the last second is left out: a gap at the very end is too short to search
+    keep = ref < ecg.size - fs
+    m = match_beats(det[det < ecg.size - fs], ref[keep], fs, tolerance=0.05)
+    assert m["fp"] == 0 and m["fn"] == 0, m  # v0.4: 45 of 70 beats missed
