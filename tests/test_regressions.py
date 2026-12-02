@@ -8,7 +8,8 @@ import pytest
 from tenasig import detect_r_peaks, match_beats, synthetic_ecg
 
 DATA_DIR = Path(__file__).parent / "data"
-PTBXL_IDS = ["00001", "00002", "00003", "00004", "00005", "00006", "00039", "00163"]
+PTBXL_IDS = ["00001", "00002", "00003", "00004", "00005", "00006", "00039", "00163",
+             "00290", "00373"]
 
 
 def load_ptbxl(rid):
@@ -26,6 +27,8 @@ def ptbxl():
 PTBXL_BEATS = {
     "00001": 11, "00002": 8, "00003": 11, "00004": 13, "00005": 11, "00006": 13,
     "00039": 14, "00163": 10,
+    # 00290 (V4) and 00373 (V1): false beat in the last 50 ms (issue #1, v0.4.1)
+    "00290": 12, "00373": 11,
 }
 
 
@@ -222,3 +225,14 @@ def test_inverted_pvc_in_upright_lead_marked_on_its_peak(fs):
     # forcing the polarity still marks the positive side
     pos = detect_r_peaks(ecg, fs, polarity="positive")
     assert np.min(np.abs(pos - ref[6])) > 0.05 * fs
+
+
+# Issue #1: false beats at the end of the recording. The odd reflection that
+# forward-backward filtering uses as padding turned the last samples of these
+# leads into a QRS-like transient in the 5-15 Hz band.
+@pytest.mark.parametrize("rid,lead", [("00290", "V4"), ("00373", "V1")])
+def test_ptbxl_no_false_beat_from_band_pass_edge(rid, lead):
+    sig, fs, leads = load_ptbxl(rid)
+    p = detect_r_peaks(sig[:, leads.index(lead)], fs, mains_freq=50)
+    assert p.size == PTBXL_BEATS[rid]
+    assert p[-1] < sig.shape[0] - 0.3 * fs  # v0.4.0: a beat at 9.94-9.97 s

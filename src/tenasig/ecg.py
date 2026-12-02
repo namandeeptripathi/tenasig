@@ -8,6 +8,10 @@ The detector follows the Pan-Tompkins pipeline:
 band-pass (5-15 Hz) -> derivative -> squaring -> moving-window integration
 -> adaptive threshold with T-wave rejection -> refinement to the dominant QRS
 deflection, with a search-back for missed beats.
+
+Edge handling of the band-pass (see step 1): Gustafsson F. "Determining the
+initial states in forward-backward filtering." IEEE Trans Signal Process.
+1996;44(4):988-992.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ _T_SLOPE_WIDE = 0.75  # ... or slope ratio below this
 _T_WIDTH = 1.8  # ... together with a half-height width ratio above this
 _GLOBAL_MIN_BEATS = 4  # whole-record re-check needs at least this many detections
 _FLIP = 2.0  # polarity="auto": mark a beat on its opposite deflection if this much larger
+_END_PAD = 1.0  # s of constant extension at the end before the QRS band-pass
 
 # Search-back for missed beats (Pan & Tompkins 1985), run over the whole record:
 _SB_RR = 1.66  # search a gap longer than this many median RR intervals
@@ -100,8 +105,16 @@ def detect_r_peaks(
     if x.size < int(2 * fs):
         raise ValueError("need at least 2 seconds of signal")
 
-    # 1. QRS-enhancing chain
-    qrs_band = bandpass(x, fs, 5.0, 15.0, order=2)
+    # 1. QRS-enhancing chain. Before the 5-15 Hz band-pass, the end of the signal
+    #    is extended by 1 s of its last value. Forward-backward filtering pads
+    #    each end by default with an odd (point-symmetric) reflection, which
+    #    turns a ramp or step in the last samples into a QRS-like transient;
+    #    a constant extension does not (on edge transients of forward-backward
+    #    filtering see Gustafsson 1996). Only the end is extended: on PTB-XL
+    #    the false beats were at the end, and extending the start as well gave
+    #    no gain and changed the initial threshold.
+    pad = np.full(int(round(_END_PAD * fs)), x[-1])
+    qrs_band = bandpass(np.concatenate([x, pad]), fs, 5.0, 15.0, order=2)[: x.size]
     deriv = np.gradient(qrs_band)
     squared = deriv**2
     win = max(int(round(0.15 * fs)), 1)

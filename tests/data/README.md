@@ -29,3 +29,5 @@ Records added after the full PTB-XL run (v0.2.1, all 21,799 records):
 | 00057 | Lead III: QRS amplitude swings beat to beat, only 6 of 11 beats found before the search-back (10 after) |
 | 00163 | Sinus arrhythmia; lead III missed one small beat; recovered by the search-back |
 | 12305 | Two PVCs: the whole-record re-check removed them as T waves in II, V6 and aVR, and with one polarity per lead they were marked on a small bump beside the PVC (fixed in v0.4) |
+| 00290 | Lead V4: false beat at 9.97 s, a QRS-like transient made by the band-pass filter's padding at the end of the recording (issue #1, fixed after v0.4.0) |
+| 00373 | Lead V1: the same, at 9.94 s (issue #1) |

@@ -3,16 +3,18 @@
 Every number here comes from a script in `examples/` that you can rerun. Caveats
 are stated next to the numbers. tenasig is not a medical device.
 
-## Summary (v0.4.0)
+## Summary
 
-| Dataset | Measure | v0.2.1 | v0.3.0 | v0.4.0 |
-|---|---|---|---|---|
-| MIT-BIH Arrhythmia, 44 records, lead MLII | Gross sensitivity | 96.95% | 98.03% | 98.59% |
-| | Gross PPV | 99.68% | 99.57% | 99.60% |
-| | PVC (V) beats marked > 50 ms from the annotation | not run | 10.08% | 2.43% |
-| PTB-XL, all 21,799 records (100 Hz), vote metric | Records where every lead matches the consensus beats | not run | 60.73% | 61.26% |
-| | Gross Se / PPV over all leads | not run | 99.36% / 99.09% | 99.41% / 99.08% |
-| PTB-XL, old count metric | Records where all 12 leads agree | 51.77% | 55.91% | 56.71% |
+| Dataset | Measure | v0.2.1 | v0.3.0 | v0.4.0 | main (unreleased) |
+|---|---|---|---|---|---|
+| MIT-BIH Arrhythmia, 44 records, lead MLII | Gross sensitivity | 96.95% | 98.03% | 98.59% | 98.59% |
+| | Gross PPV | 99.68% | 99.57% | 99.60% | 99.60% |
+| | PVC (V) beats marked > 50 ms from the annotation | not run | 10.08% | 2.43% | 2.43% |
+| PTB-XL, all 21,799 records (100 Hz), vote metric | Records where every lead matches the consensus beats | not run | 60.73% | 61.26% | 63.36% |
+| | Gross Se / PPV over all leads | not run | 99.36% / 99.09% | 99.41% / 99.08% | 99.40% / 99.12% |
+| PTB-XL, old count metric | Records where all 12 leads agree | 51.77% | 55.91% | 56.71% | 58.68% |
+
+"main (unreleased)" adds the end-of-record fix for issue #1 (see below and CHANGELOG.md).
 
 ## MIT-BIH Arrhythmia Database, all 44 non-paced records
 
@@ -167,6 +169,38 @@ metric it scores 12/12 with a 140 ms timing spread.
 a beat missed by 6 or more leads is not a consensus beat, so those leads are not
 charged a miss. Use them to compare versions and find failure cases, not as a
 sensitivity figure for a single lead.
+
+### Since v0.4.0: false beats at the end of the record (issue #1)
+
+The most common failure type in v0.4.0 was **edge** (8,504 leads). On the example
+leads, a glitch in the last raw samples was spread backwards by the zero-phase filters
+into a 100-250 ms ramp. Padding experiments on records 1-2,000 showed that the false
+beats come from the 5-15 Hz band-pass of the detection chain (not from `clean_ecg`),
+and only from its end: forward-backward filtering pads with an odd reflection, which
+turns a ramp or step in the last samples into a QRS-like transient. The detector now
+extends the end of the signal by 1 s of its last value before that band-pass.
+
+| Measure (all 21,799 records, vote metric) | v0.4.0 | main |
+|---|---|---|
+| Records where every lead matches | 13,353 (61.26%) | 13,812 (63.36%) |
+| Records where all but at most one lead match | 18,058 (82.84%) | 18,377 (84.30%) |
+| Leads matching (of 261,588) | 244,617 (93.51%) | 245,857 (93.99%) |
+| Extra detections (FP) | 29,772 | 28,353 |
+| Missed beats (FN) | 19,123 | 19,189 |
+| Leads of type "edge" | 8,504 (in 4,109 records) | 7,262 (in 3,518 records) |
+| Records where all leads agree, old count metric | 12,362 (56.71%) | 12,792 (58.68%) |
+
+Every rhythm group improves (e.g. SR 64.18% → 66.40%, AFIB 45.31% → 47.42% of records
+where every lead matches). What got worse: 66 more missed beats (in records 1-2,000, the
+changes we plotted were QRS complexes cut off by the end of the recording that some
+leads now report and others do not); landmark-only
+records 991 → 1,020 (records that now pass the vote metric but still have landmark
+differences). MIT-BIH: 2 more false beats (records 105 and 207), both in the last 0.2 s
+of the recording; nothing else changed.
+
+Not fixed: when the raw data itself has a large step in its last samples (e.g. 05710
+V1, 16154 I, 10399 III), the step still looks like a QRS. Edge remains the most common
+failure type.
 
 ### Vote metric, v0.3.0 → v0.4.0
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **False beats at the end of the recording** (issue #1, the most common PTB-XL
+  failure type in v0.4.0). Forward-backward filtering pads each end of the signal
+  with an odd reflection, which turned a ramp or step in the last samples into a
+  QRS-like transient in the 5-15 Hz band (PTB-XL 00290 V4, 00373 V1). The detector
+  now extends the end of the signal by 1 s of its last value before that band-pass.
+  PTB-XL records where every lead matches: 61.26% → 63.36%; FP 29,772 → 28,353,
+  FN 19,123 → 19,189. MIT-BIH: 2 more false beats, both in the last 0.2 s of a
+  record. A large step in the raw data itself is still taken for a beat.
+- New regression fixtures: PTB-XL 00290, 00373.
+
 ## 0.4.0
 
 Found on PTB-XL 12305 (sinus rhythm with two PVCs). See VALIDATION.md.
