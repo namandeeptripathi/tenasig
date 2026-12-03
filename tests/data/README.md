@@ -32,7 +32,7 @@ Records added after the full PTB-XL run (v0.2.1, all 21,799 records):
 | 00290 | Lead V4: false beat at 9.97 s, a QRS-like transient made by the band-pass filter's padding at the end of the recording (issue #1, fixed after v0.4.0) |
 | 00373 | Lead V1: the same, at 9.94 s (issue #1) |
 | 01077 | Lead III: lockout, found 2 of 8 beats. The first beat, 10 times the threshold, lifted the signal-peak estimate; the other beats stayed at 0.3-0.6 times the threshold (issue #2, fixed by the search-back in the threshold loop) |
-| 00876 | Lead aVF (100 Hz): QRS amplitude around 0.2 mV and 15 extra detected beats after beat #18 (issue #20) |
+| 00876 | Lead aVF (100 Hz): QRS amplitude around 0.2 mV and 15 extra detected beats after PR #18 (the search-back change; issue #20) |
 
 ## MIT-BIH excerpt
 
