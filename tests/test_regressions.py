@@ -252,6 +252,15 @@ def test_ptbxl_01077_iii_not_locked_out():
     assert ref.size == 8 and m["fp"] == 0 and m["fn"] == 0, m  # v0.4: 2 of 8
 
 
+@pytest.mark.xfail(strict=True, reason="false beats on a low-amplitude lead, see issue #24")
+def test_ptbxl_00876_avf_no_false_beats():
+    sig, fs, leads = load_ptbxl("00876")
+    ref = detect_r_peaks(sig[:, leads.index("II")], fs, mains_freq=50)
+    p = detect_r_peaks(sig[:, leads.index("AVF")], fs, mains_freq=50)
+    m = match_beats(p, ref, fs, tolerance=0.05)
+    assert m["fp"] == 0 and m["fn"] == 0, m
+
+
 def test_mitbih_228_pvcs_do_not_lock_out_normal_beats():
     # MIT-BIH 228, lead MLII, first 180 s: frequent PVCs with about 7 times the
     # integrator energy of the normal beats. From 22 s on, v0.4 kept the threshold at
