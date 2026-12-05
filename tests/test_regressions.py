@@ -252,7 +252,7 @@ def test_ptbxl_01077_iii_not_locked_out():
     assert ref.size == 8 and m["fp"] == 0 and m["fn"] == 0, m  # v0.4: 2 of 8
 
 
-@pytest.mark.xfail(strict=True, reason="false beats on a low-amplitude lead, see issue #24")
+@pytest.mark.xfail(strict=True, reason="false beats on a low-amplitude lead, see issue #20")
 def test_ptbxl_00876_avf_no_false_beats():
     sig, fs, leads = load_ptbxl("00876")
     ref = detect_r_peaks(sig[:, leads.index("II")], fs, mains_freq=50)
