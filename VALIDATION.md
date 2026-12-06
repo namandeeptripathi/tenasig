@@ -14,10 +14,11 @@ are stated next to the numbers. tenasig is not a medical device.
 | | Gross Se / PPV over all leads | not run | 99.36% / 99.09% | 99.41% / 99.08% | 99.52% / 99.07% |
 | PTB-XL, old count metric | Records where all 12 leads agree | 51.77% | 55.91% | 56.71% | 58.80% |
 
-"main (unreleased)" in the table above reflects v0.5.0 (commit `ca6a233` baseline),
-which added the end-of-record fix for issue #1 and the search-back in the threshold
-loop against lockout (issue #2). See "Since v0.5.0: false beats on low-amplitude
-leads (issue #24)" below for the Stage 4 (`E2d`) and Stage 7 numbers.
+In the summary table above, `"main (unreleased)"` shows the `0.5.0` baseline
+(the end-of-record fix for issue #1 and the search-back in the threshold loop
+for issue #2). For `"main (unreleased)"` updated by this PR ([issue #24](https://github.com/yeab7505/tenasig/issues/24)),
+see [Since v0.5.0: false beats on low-amplitude leads (issue #24)](#since-v050-false-beats-on-low-amplitude-leads-issue-24)
+below.
 
 The MIT-BIH numbers are against the database's reference beat annotations. The PTB-XL
 numbers are not: PTB-XL has no beat annotations, so its "consensus beats" are the beats
@@ -301,9 +302,8 @@ low-amplitude leads where `spki <= 5 * npki`, `0.5 * threshold` drops below `npk
 so noise and P/T-wave peaks entered `qrs`, lowered `spki`, and collapsed the
 unclamped median RR in step 3c (`_search_back`), inserting further false beats.
 
-Two incremental sets of changes in `detect_r_peaks` and `_search_back` address this:
+Four targeted changes in `detect_r_peaks` and `_search_back` address this:
 
-**Stage 4 (`E2d`) — search-back gating and RR floor:**
 1. Gate step 3a above `2.0 * npki` (`_SB_NPKI = 2.0`), with a lockout rescue in
    `(npki, 2.0 * npki]` when `init.max() / median(init) > 20.0`, `spki > 3.5 * npki`,
    and the candidate has QRS-like morphology in `cleaned` (`slope_ratio >= 0.35`,
@@ -312,8 +312,6 @@ Two incremental sets of changes in `detect_r_peaks` and `_search_back` address t
 2. Clamp the median RR lower bound in step 3c (`_search_back`) to `0.45 s`
    (`_SB_WHOLE_RR_MIN`), blocking false-beat cascades while still recovering missed
    beats in tachycardia up to 160 bpm.
-
-**Stage 7 (current working tree) — candidate ranking and start-transient width check:**
 3. Step 2 replaces amplitude-only MWI peak spacing (`signal.find_peaks(mwi, distance=distance)`)
    with steepness-weighted non-maximum suppression over local MWI peaks (`raw_peaks`),
    ranking candidates within `distance` by `mwi * max_slope**2` (equivalently
@@ -327,96 +325,41 @@ Two incremental sets of changes in `detect_r_peaks` and `_search_back` address t
    the start transient near `0.04 s` on `00876 AVF` without disturbing real initial QRS
    candidates such as `12305 III`.
 
-Settings: Baseline commit `ca6a233` vs Stage 4 (`E2d`) and Stage 7, `PTB-XL 1.0.3`
-(100 Hz, vote consensus at 150 ms tolerance, `--workers 2`) and `MIT-BIH Arrhythmia
-Database` (44 non-paced records at 360 Hz, 100,733 annotated beats, 150 ms tolerance).
+PTB-XL — all 21,799 records (100 Hz, vote metric):
 
-#### Full PTB-XL — 21,799 records (Stage 4 only; Stage 7 incomplete)
-
-> [!IMPORTANT]
-> Stage 7 full 21,799-record PTB-XL validation was stopped gracefully at `13,500/21,799`
-> records with no final output files written. Full-dataset 21,799-record PTB-XL
-> totals and low-amplitude FP reduction against `0.5.0` therefore reflect **Stage 4
-> (`E2d`) only** and remain **unverified** for Stage 7.
-
-Stage 4 vs Baseline (`0` crashed, `0` skipped, `0` detector refusals; 43.5 min
-baseline / 42.8 min Stage 4; 261,588 leads, vote metric):
-
-| Metric | Baseline (`ca6a233`) | Stage 4 (`E2d`) |
+| Metric | 0.5.0 | This PR |
 |---|---|---|
-| TP | 3,207,449 | 3,207,041 |
-| FP | 30,189 | 28,012 |
-| FN | 15,403 | 15,703 |
-| Total errors (`FP + FN`) | 45,592 | 43,715 |
-| Sensitivity | 99.52% | 99.51% |
-| PPV | 99.07% | 99.13% |
-| Records where every lead matches | 13,870 (63.63%) | 13,913 (63.82%) |
-| Leads matching (of 261,588) | 246,306 (94.16%) | 246,347 (94.17%) |
-| Leads of type "lockout" | 635 (446 records) | 645 (455 records) |
-| Records where all leads agree (old count metric) | 12,818 (58.80%) | 12,866 (59.02%) |
+| Every lead matches | 13,870 (63.63%) | 14,036 (64.39%) |
+| All but at most one lead match | 18,483 (84.79%) | 18,512 (84.92%) |
+| Leads matching | 246,306 (94.16%) | 246,519 (94.24%) |
+| FP | 30,189 | 26,110 |
+| FN | 15,403 | 14,904 |
+| Gross sensitivity | 99.52% | 99.54% |
+| PPV | 99.07% | 99.19% |
+| Lockout leads | 635 | 618 |
+| Low-amplitude leads | 4,787 | 4,492 |
 
-Low-amplitude PTB-XL leads in Stage 4 (classed `low amplitude` in either run):
-- Baseline (`ca6a233`): FP 19,519, FN 4,069 (23,588 total errors).
-- Stage 4 (`E2d`): FP 17,472, FN 4,312 (21,784 total errors, **7.65% reduction**;
-  924 leads improved vs 296 leads worsened).
-- Showcase reductions (FP/FN vs lead consensus): `00876 AVF` 15/0 → 1/0,
-  `21320 II` 18/0 → 2/0, `14916 AVF` 14/0 → 0/0, `18348 AVF` 15/0 → 2/0,
-  `15393 AVF` 13/0 → 1/0, `12929 III` 14/1 → 4/1, `00258 AVF` 12/3 → 4/3.
-- Compared with an unguarded `2.0 * npki` gate (which caused giant-initial-beat
-  lockout regressions), `E2d` recovers `08482 V3` (FN 21 → 0), `17795 V2` (18 → 0),
-  `18859 AVR` (14 → 0), `08858 AVR` (14 → 0), `13222 II` (15 → 1), `10599 AVF`
-  (16 → 2), `16901 III` (17 → 7), and `00858 V2` (22 → 9).
+Low-amplitude leads classed as low amplitude in either run:
+- FP: 19,803 → 16,078
+- FN: 4,237 → 3,745
+- Leads with fewer errors: 2,086
+- Leads with more errors: 916
 
-#### PTB-XL 2,000-record comparison (Stage 4 vs Stage 7)
+MIT-BIH — 44 records, lead MLII (100,733 annotated beats, 150 ms tolerance):
+- FP: 465 → 454
+- FN: 336 (unchanged)
+- Record 228 remains at 99.85% sensitivity.
 
-First 2,000 PTB-XL records (`--limit 2000 --workers 2`, 0 crashed, 24,000 leads):
+Remaining regressions (`0.5.0 → this PR`, FP/FN vs consensus):
+- `08968 III`: `0/0 → 16/1`
+- `03101 II`: `0/3 → 0/16` (lockout)
+- `03550 aVL`: `0/3 → 0/12` (lockout)
+- `08438 III`: `2/0 → 11/0`
+- `15762 III`: `0/2 → 0/9` (lockout)
 
-| Metric | Stage 4 (`E2d`) | Stage 7 |
-|---|---|---|
-| Total errors (`FP + FN`) | 3,653 | 3,479 |
-| FP | 2,359 | 2,217 |
-| FN | 1,294 | 1,262 |
-| Sensitivity / PPV | 99.56% / 99.20% | 99.57% / 99.25% |
-| Records where every lead matches (vote) | 1,310 (65.50%) | 1,325 (66.25%) |
-| Low-amplitude failure leads | 400 (337 records) | 376 (312 records) |
-| Beats with spread > 50 ms | 1,639 (6.69%) | 1,475 (6.02%) |
-| Leads of type "lockout" | 52 (31 records) | 53 (33 records) |
-| Records where all leads agree (50 ms) | 1,211 (60.55%) | 1,231 (61.55%) |
-
-Across these 2,000 records vs Stage 4, 98 records improved, 54 worsened, and 1,848
-were unchanged; `lockout` leads changed by +1 net (new `(644, AVL)` and
-`(671, AVL)`, resolved `(800, AVR)`).
-
-#### MIT-BIH — 44 records, lead MLII (100,733 annotated beats, Stage 7)
-
-| Metric | Baseline (`ca6a233`) | Stage 7 |
-|---|---|---|
-| TP | 100,397 | 100,397 |
-| FP | 465 | 454 |
-| FN | 336 | 336 |
-| Total errors (`FP + FN`) | 801 | 790 |
-| Sensitivity | 99.67% | 99.67% |
-| PPV | 99.54% | 99.55% |
-| Record 228 | Se 99.85%, FN 3, FP 7 | Se 99.85%, FN 3, FP 8 |
-
-Note: Stage 4 (`E2d`) had scored `TP 100,396, FP 450, FN 337, total errors 787`.
-Relative to Stage 4, Stage 7 adds +2 FP on `105` (`35 → 37`) and +1 FP on `228`
-(`7 → 8`), while improving `221` (`FN 9 → 7`, `FP 0`); `207` (`FP 222, FN 8`),
-`108` (`FP 144, FN 12`), `208` (`FP 3, FN 17`), and `222` (`FP 0, FN 19`) remain
-unchanged. Beat placement for Stage 7 (nearest detection within 150 ms): `N`
-`2.8 ms` median (`5.6 ms` p95, `0.18%` `>50 ms`), `V` `2.8 ms` median (`38.9 ms`
-p95, `2.68%` `>50 ms`), `other` `2.8 ms` median (`5.6 ms` p95, `0.11%` `>50 ms`).
-
-#### Regressions, trade-offs, and fixture status
-
-- Stage 4 gating at `2.0 * npki` traded +300 FN (`15,403 → 15,703`) and +10 `lockout`
-  leads (`635 → 645`) on full PTB-XL to cut FP by 2,177 (`21146 AVF` FP 6→12 /
-  FN 0→7, `03101 II` FN 3→16, `03550 AVL` FN 3→12, `14799 II` FN 1→8).
-- Stage 7 resolves the two remaining failures on `00876 AVF`: `test_ptbxl_00876_avf_no_false_beats`
-  now passes at the strict 50 ms tolerance (`tp=9, fp=0, fn=0`) without `xfail`,
-  and the full pytest suite passes (`145 passed`). The PR #18 search-back cascade
-  fix (`15 FP → 0 FP` at 150 ms) is also covered by
-  `test_ptbxl_00876_avf_no_search_back_cascade`.
+`test_ptbxl_00876_avf_no_false_beats` (issue #20, 50 ms tolerance) now passes
+without `xfail`, and the PR #18 search-back cascade fix is guarded by
+`test_ptbxl_00876_avf_no_search_back_cascade`.
 
 ### Vote metric, v0.3.0 → v0.4.0
 
