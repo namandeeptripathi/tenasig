@@ -32,6 +32,7 @@ _MIN_FS = 100.0
 _T_SLOPE = 0.5  # slope ratio below this -> T wave (Pan & Tompkins 1985)
 _T_SLOPE_WIDE = 0.75  # ... or slope ratio below this
 _T_WIDTH = 1.8  # ... together with a half-height width ratio above this
+_T_START_WIDTH = 4.0  # extreme width ratio of an initial bandpass edge artifact in step 3b
 _GLOBAL_MIN_BEATS = 4  # whole-record re-check needs at least this many detections
 _FLIP = 2.0  # polarity="auto": mark a beat on its opposite deflection if this much larger
 _END_PAD = 1.0  # s of constant extension at the end before the QRS band-pass
@@ -39,9 +40,15 @@ _END_PAD = 1.0  # s of constant extension at the end before the QRS band-pass
 # Search-back for missed beats (Pan & Tompkins 1985), run over the whole record:
 _SB_RR = 1.66  # search a gap longer than this many median RR intervals
 _SB_SLOPE = 0.3  # ... for a candidate with at least this QRS slope ratio
+_SB_WHOLE_RR_MIN = 0.45  # s: lower bound on median RR in whole-record search-back
 
 # Search-back during the adaptive threshold (Pan & Tompkins 1985), see step 3:
 _SB_THRESHOLD = 0.5  # accept a candidate above this fraction of the threshold
+_SB_NPKI = 2.0  # ... and at least this multiple of the running noise estimate NPKI
+_SB_RESCUE_INIT_SNR = 20.0  # initial peak / median ratio indicating a giant beat in init
+_SB_RESCUE_SPKI_SNR = 3.5  # active SPKI / NPKI ratio required for lockout rescue
+_SB_RESCUE_SLOPE = 0.35  # minimum QRS slope ratio for lockout rescue in (NPKI, 2*NPKI]
+_SB_RESCUE_WIDTH = 1.5  # maximum wave width ratio for lockout rescue in (NPKI, 2*NPKI]
 _SB_SPKI_WEIGHT = 0.25  # weight of a beat found this way in the signal-peak estimate
 _SB_RR_RANGE = (0.6, 1.5)  # s: the RR average is clamped to this range (100-40 bpm)
 
@@ -101,10 +108,12 @@ def detect_r_peaks(
 
     Search-back (Pan & Tompkins 1985): if no beat is found for 1.66 RR averages
     (median of the last 8 RR intervals, clamped to 0.6-1.5 s), the largest
-    candidate in that interval above half the threshold is taken as a beat. This
-    keeps one very large beat from lifting the threshold above all the beats
-    that follow it (the "lockout"). A second search-back over the whole record
-    then judges candidates on QRS slope and width in the cleaned signal.
+    candidate in that interval above half the threshold and above ``2 * NPKI``
+    is taken as a beat. This keeps one very large beat from lifting the
+    threshold above all the beats that follow it (the "lockout"), while
+    preventing noise-level peaks from collapsing SPKI on low-amplitude leads.
+    A second search-back over the whole record then judges candidates on QRS
+    slope and width in the cleaned signal.
 
     A beat whose peak would be the first or last sample is not reported: its
     true peak is outside the recording (or it is an edge artifact).
@@ -132,10 +141,14 @@ def detect_r_peaks(
     win = max(int(round(0.15 * fs)), 1)
     mwi = np.convolve(squared, np.ones(win) / win, mode="same")
 
-    # 2. Candidate peaks, at most one per refractory period
+    # 2. Candidate peaks, at most one per refractory period.
+    #    Rank local MWI peaks by mwi * max_slope**2 (equivalently
+    #    sqrt(mwi) * max_slope) so within one refractory window a sharp
+    #    low-amplitude or notched QRS beats a slightly taller but broad P or T
+    #    wave in the 5-15 Hz band.
     distance = max(int(round(refractory * fs)), 1)
-    candidates, _ = signal.find_peaks(mwi, distance=distance)
-    if candidates.size == 0:
+    raw_peaks, _ = signal.find_peaks(mwi)
+    if raw_peaks.size == 0:
         return np.array([], dtype=int)
 
     # 3. Adaptive threshold (signal / noise peak running estimates)
@@ -149,6 +162,25 @@ def detect_r_peaks(
 
     def max_slope(i):
         return abs_slope[max(i - slope_half, 0) : i + slope_half + 1].max()
+
+    scores = np.array([mwi[pk] * (max_slope(pk) ** 2) for pk in raw_peaks], dtype=float)
+    kept = []
+    suppressed = np.zeros(raw_peaks.size, dtype=bool)
+    for idx in np.argsort(-scores, kind="mergesort"):
+        if suppressed[idx]:
+            continue
+        pk = int(raw_peaks[idx])
+        kept.append(pk)
+        suppressed[idx] = True
+        j = idx - 1
+        while j >= 0 and pk - raw_peaks[j] < distance:
+            suppressed[j] = True
+            j -= 1
+        j = idx + 1
+        while j < raw_peaks.size and raw_peaks[j] - pk < distance:
+            suppressed[j] = True
+            j += 1
+    candidates = np.array(sorted(kept), dtype=int)
 
     def wave_width(i):
         lo = max(i - peak_half, 0)
@@ -166,6 +198,8 @@ def detect_r_peaks(
     init = mwi[: int(2 * fs)]
     spki = init.max() / 3.0
     npki = init.mean() / 2.0
+    med_init = float(np.median(init))
+    init_peak_ratio = float(init.max() / med_init) if med_init > 0 else 0.0
     threshold = npki + 0.25 * (spki - npki)
     qrs, slopes, widths = [], [], []
     rejected = []  # candidates rejected since the last beat
@@ -201,8 +235,27 @@ def detect_r_peaks(
                     or (best is not None and mwi[c] <= mwi[best])
                 ):
                     continue
-                if c - qrs[-1] < t_wave_window and is_t_wave(max_slope(c), wave_width(c)):
-                    continue
+                slope_c = width_c = None
+                if mwi[c] <= _SB_NPKI * npki:
+                    # A giant beat in the first 2 s inflates init.mean() and NPKI;
+                    # rescue narrow, steep QRS candidates strictly above NPKI while
+                    # SPKI remains elevated, without re-admitting low-SNR T waves.
+                    if (
+                        mwi[c] <= npki
+                        or init_peak_ratio <= _SB_RESCUE_INIT_SNR
+                        or spki <= _SB_RESCUE_SPKI_SNR * npki
+                    ):
+                        continue
+                    slope_c, width_c = max_slope(c), wave_width(c)
+                    sr = slope_c / np.median(slopes[-8:])
+                    wr = width_c / max(np.median(widths[-8:]), 1.0)
+                    if sr < _SB_RESCUE_SLOPE or wr > _SB_RESCUE_WIDTH:
+                        continue
+                if c - qrs[-1] < t_wave_window:
+                    if slope_c is None:
+                        slope_c, width_c = max_slope(c), wave_width(c)
+                    if is_t_wave(slope_c, width_c):
+                        continue
                 best = c
             if best is None:
                 break
@@ -258,7 +311,12 @@ def detect_r_peaks(
             else:
                 needed = x.size - 1 - p >= distance or x.size - 1 - prev > limit
             may_be_t = p - prev < t_wave_window or not needed
-            if not (may_be_t and s_ / s_med < _T_SLOPE and w_ / w_med > _T_WIDTH):
+            slope_limit = (
+                _T_SLOPE_WIDE
+                if i == 0 and p < distance and not needed and w_ / w_med > _T_START_WIDTH
+                else _T_SLOPE
+            )
+            if not (may_be_t and s_ / s_med < slope_limit and w_ / w_med > _T_WIDTH):
                 keep.append(p)
         qrs = keep
 
@@ -272,7 +330,14 @@ def detect_r_peaks(
     #     times as wide, and it passes the T-wave test.
     if len(qrs) >= _GLOBAL_MIN_BEATS:
         qrs = _search_back(
-            qrs, candidates, x.size, distance, t_wave_window, max_slope, wave_width
+            qrs,
+            candidates,
+            x.size,
+            distance,
+            t_wave_window,
+            max_slope,
+            wave_width,
+            min_rr=_SB_WHOLE_RR_MIN * fs,
         )
 
     # 4. Refine each detection to the QRS peak in the cleaned signal: the lead's
@@ -312,12 +377,14 @@ def detect_r_peaks(
     return r_peaks[(r_peaks > 0) & (r_peaks < x.size - 1)]
 
 
-def _search_back(qrs, candidates, n, distance, t_wave_window, max_slope, wave_width):
+def _search_back(
+    qrs, candidates, n, distance, t_wave_window, max_slope, wave_width, min_rr=0.0
+):
     """Fill RR gaps longer than ``_SB_RR`` median RR intervals with the best QRS-like
     candidate (see step 3c of ``detect_r_peaks``). The stretches before the first
     beat and after the last are checked the same way."""
     qrs = list(qrs)
-    limit = _SB_RR * float(np.median(np.diff(qrs)))
+    limit = _SB_RR * max(float(np.median(np.diff(qrs))), min_rr)
     s_med = float(np.median([max_slope(p) for p in qrs]))
     w_med = max(float(np.median([wave_width(p) for p in qrs])), 1.0)
     # (start, end, start is a beat): the gaps between beats and at both ends

@@ -252,13 +252,81 @@ def test_ptbxl_01077_iii_not_locked_out():
     assert ref.size == 8 and m["fp"] == 0 and m["fn"] == 0, m  # v0.4: 2 of 8
 
 
-@pytest.mark.xfail(strict=True, reason="false beats on a low-amplitude lead, see issue #24")
 def test_ptbxl_00876_avf_no_false_beats():
     sig, fs, leads = load_ptbxl("00876")
     ref = detect_r_peaks(sig[:, leads.index("II")], fs, mains_freq=50)
     p = detect_r_peaks(sig[:, leads.index("AVF")], fs, mains_freq=50)
     m = match_beats(p, ref, fs, tolerance=0.05)
     assert m["fp"] == 0 and m["fn"] == 0, m
+
+
+def test_ptbxl_00876_avf_no_search_back_cascade():
+    # Issue #24: before gating step 3a against NPKI and bounding step 3c's RR
+    # median, 00876 aVF reported 15 extra beats at 150 ms (24 total vs 9 in II).
+    sig, fs, leads = load_ptbxl("00876")
+    ref = detect_r_peaks(sig[:, leads.index("II")], fs, mains_freq=50)
+    p = detect_r_peaks(sig[:, leads.index("AVF")], fs, mains_freq=50)
+    m = match_beats(p, ref, fs, tolerance=0.15)
+    assert m["fn"] == 0 and m["fp"] <= 1, m
+
+
+@pytest.mark.parametrize("hr", [150.0, 160.0])
+def test_tachycardia_search_back_recovers_small_beats(hr):
+    fs = 250.0
+    ecg, ref = synthetic_ecg(duration=30, fs=fs, heart_rate=hr, noise=0.01, seed=11)
+    half = int(0.12 * fs)
+    for r in ref[4::6]:
+        ecg[max(r - half, 0) : r + half] *= 0.38
+    det = detect_r_peaks(ecg, fs)
+    keep = ref < ecg.size - fs
+    m = match_beats(det[det < ecg.size - fs], ref[keep], fs, tolerance=0.05)
+    assert m["fp"] == 0 and m["fn"] == 0, m
+
+
+def test_whole_record_search_back_respects_rr_lower_bound():
+    from tenasig.ecg import _SB_WHOLE_RR_MIN, _search_back
+
+    fs = 100.0
+    # Clustered detections collapse median(diff(qrs)) to 25 samples (0.25 s),
+    # while real 0.70 s intervals hold a candidate that passes slope/width.
+    qrs = [100, 125, 150, 175, 200, 270, 340, 410]
+    candidates = np.array([100, 125, 150, 175, 200, 235, 270, 305, 340, 375, 410])
+    out = _search_back(
+        qrs,
+        candidates,
+        n=500,
+        distance=20,
+        t_wave_window=36,
+        max_slope=lambda _: 1.0,
+        wave_width=lambda _: 2.0,
+        min_rr=_SB_WHOLE_RR_MIN * fs,
+    )
+    assert out == qrs
+
+
+def test_low_snr_search_back_limits_false_beats():
+    rng = np.random.default_rng(9)
+    clean_base, ref = synthetic_ecg(
+        duration=15, fs=100.0, heart_rate=60, noise=0.0, t_amplitude=0.8, seed=9
+    )
+    ecg = 0.2 * clean_base + 0.035 * rng.standard_normal(clean_base.size)
+    det = detect_r_peaks(ecg, 100.0)
+    m = match_beats(det, ref, 100.0, tolerance=0.05)
+    assert m["fn"] == 0 and m["fp"] <= 1, m
+
+
+def test_giant_initial_beat_lockout_recovers_normal_beats():
+    # A single giant beat in the first 2 s inflates init.mean() and NPKI so
+    # subsequent normal beats fall in (NPKI, 2*NPKI]; lockout rescue must
+    # still recover them via their QRS slope and width.
+    fs = 100.0
+    ecg, ref = synthetic_ecg(duration=15, fs=fs, heart_rate=100, noise=0.12, seed=7)
+    half = int(0.08 * fs)
+    ecg[max(ref[0] - half, 0) : ref[0] + half] *= 3.5
+    det = detect_r_peaks(ecg, fs)
+    keep = ref < ecg.size - fs
+    m = match_beats(det[det < ecg.size - fs], ref[keep], fs, tolerance=0.05)
+    assert m["fn"] == 0 and m["fp"] == 0, m
 
 
 def test_mitbih_228_pvcs_do_not_lock_out_normal_beats():
